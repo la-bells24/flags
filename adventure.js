@@ -176,13 +176,48 @@ function reward(){
   screen('reward',`
     <header class="bar">${round('home','Home')}${soundButton()}</header>
     <div class="centered">
-      <h1 class="stroked">You did it, ${esc(p.name)}!</h1>
+      <h1 class="stroked${p.name.length>10?' long-name':''}">You did it, <bdi>${esc(p.name)}</bdi>!</h1>
       <div class="medal"><span>${icon('star')} ${icon('star')} ${icon('star')}</span>${art(faces[p.face])}<b>World Pilot</b></div>
-      <p class="paper-note">36 flag stamps and one very happy mail pilot.</p>
-      <div class="row wrap">${caption('passport','Passport')}<button class="cream" data-act="games">Mini Games ${icon('play')}</button></div>
+      <button class="big give" data-act="letter">${art('letter')}A letter for you ${icon('right')}</button>
+      <div class="row"><button class="cream" data-act="passport">Passport</button><button class="cream" data-act="games">Mini Games ${icon('play')}</button></div>
     </div>`,'picnic');
-  celebrate();tone('win');speak('You did it! Thirty-six flag stamps and one very happy mail pilot.');
+  celebrate();tone('win');speak('You did it! Thirty-six flag stamps and one very happy mail pilot. There’s a letter for you!');
 }
+
+// A personal return letter, kept with this player's passport after the picnic.
+const returnLetter=[
+  'This morning I flew right past my mailbox. I wanted to put something in yours.',
+  'You helped me deliver 36 letters. I thought the best part would be getting one of my own. It was having you in the seat beside me.',
+  'P.S. I sent you a cookie, too. If you find only crumbs, blame the bumpy landing!'
+];
+actions.letter=()=>{
+  if(!pilot().end)return;
+  const routes=REGIONS.map((r,i)=>`<div class="souvenir-row"><h3>${r.name}</h3>${storyFlags(i).map(c=>`<span>${flag(c,'')}${esc(flagName(c))}</span>`).join('')}</div>`).join('');
+  openPanel('A letter from Pip',`
+    <article class="airmail">
+      <div class="return-address">${art('logo','Flag Quest')}<span>World Pilot</span>${art('pip-plane')}</div>
+      <h3>Dear <bdi>${esc(pilot().name)}</bdi>,</h3>
+      <p>${returnLetter[0]}</p>
+      <p>${returnLetter[1]}</p>
+      <p class="signature">Your friend, <b>Pip</b> ${icon('heart')}</p>
+      <p class="postscript">${returnLetter[2]}</p>
+      <section class="souvenir"><h2>My 36 flight stamps</h2>${routes}</section>
+    </article>
+    <div class="row letter-tools">
+      ${round('readLetter','Read letter again','sound')}
+      ${typeof window.print==='function'?'<button class="cream" data-act="printLetter">Print letter</button>':''}
+      <button class="big" data-act="dismiss">Done ${icon('yes')}</button>
+    </div>`,'mail-panel');
+  $('.sheet',panel).append($('.letter-tools',panel));
+  actions.readLetter();
+};
+// Device voices may run online. Keep the player's nickname out of speech requests.
+actions.readLetter=()=>readAloud(`Dear co-pilot. ${returnLetter[0]} ${returnLetter[1]} Your friend, Pip. ${returnLetter[2]}`);
+actions.printLetter=async()=>{
+  stopSpeech();
+  await Promise.all($$('img',panel).map(image=>image.decode().catch(()=>{})));
+  if(panel.open&&panel.classList.contains('mail-panel'))window.print();
+};
 function celebrate(){
   if(reduced()||!Element.prototype.animate)return;
   const paper=$('#confetti');

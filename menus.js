@@ -69,8 +69,9 @@ actions.exitGames=()=>returnTo(gameFrom);
 actions.startGame=btn=>startPractice(btn.dataset.kind,+$('#region').value);
 function showPassport(){
   const count=stamps(pilot());
+  const letter=pilot().end?`<button class="round letter-link" data-act="letter" aria-label="Read your letter from Pip">${art('letter')}</button>`:'';
   screen('passport',`
-    ${toolbar('exitBook','My Passport')}
+    ${toolbar('exitBook','My Passport',letter)}
     <section class="album">
       <div class="book-nav">
         <div class="stamp-count">${art('passport')}<span>${count} / 195</span></div>

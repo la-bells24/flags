@@ -97,10 +97,22 @@ async function testStory(){
   await act('give');await act('nextStory');await act('nextStory');await usable('.reward');
   assert.equal(await read('pilot().end'),true);
   assert.equal(await read('stamps(pilot())'),36);
+  await act('letter');
+  await usable('.mail-panel[open] .airmail');
+  assert.equal(await page.locator('.airmail h3 bdi').textContent(),'Milo');
+  assert.equal(await page.locator('.souvenir-row').count(),6);
+  assert.equal(await page.locator('.souvenir-row img').count(),36);
+  await page.evaluate(()=>Promise.all(Array.from(document.querySelectorAll('.airmail img'),im=>im.decode())));
+  await act('dismiss');
+  await act('passport');await act('letter');
+  await usable('.mail-panel[open] .airmail');
+  await act('dismiss');await act('exitBook');
   await act('home');
   await act('pilots');await act('selectPilot','[data-i="0"]');
   assert.equal(await read('stamps(pilot())'),0);
   assert.equal(await read('pilot().hasRead'),false);
+  await act('passport');assert.equal(await page.locator('#app [data-act="letter"]').count(),0);
+  await act('exitBook');
   console.log('Story and profile isolation passed.',[...played].join(', '));
 }
 async function testBook(){
