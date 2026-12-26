@@ -1,7 +1,7 @@
 'use strict';
 const nameSort=(a,b)=>flagName(a).localeCompare(flagName(b),'en');
 const stamps = p=>collected(p).length;
-let previousPage='home',bookFrom='home',gameFrom='home';
+let bookFrom='home',gameFrom='home';
 let passport={region:-1,earned:false,query:'',offset:0};
 let viewer=null;
 function returnTo(screenName){
