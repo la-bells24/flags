@@ -98,20 +98,22 @@ function beginRound(kind,code,pool,quick){
   screen('game',`
     <header class="bar">
       ${round('leaveGame',quick?'Back to mini games':'Flight map','back')}
-      <div class="meter" aria-label="${top}. ${progress} of ${total} completed">
+      <div class="meter" role="group" aria-label="${top}. ${progress} of ${total} completed">
         <div class="flight-label">${top}</div>
         <div class="meter-dots">${Array.from({length:total},(_,j)=>`<span class="dot ${j===progress?'current':j<progress?'filled':''}">${j<progress?icon('yes'):!quick&&j===progress&&step%2?icon('star'):''}</span>`).join('')}</div>
       </div>
-      ${soundButton()}
+      <div class="row">${soundButton()}${round('settings','Pause game','pause')}</div>
     </header>
     <section class="game-body ${kind}">
       <h1 class="stroked ${activity.question.length>29?'long':''}">${esc(activity.question)}</h1>
       <div class="arena">${arena}</div>
     </section>
     <footer class="guide">
-      <button class="say" data-act="repeat" aria-label="Repeat the instructions">
-        ${art('pip','','guide-face')}<span class="speech"><span class="words" aria-live="polite">${esc(activity.instruction)}</span>${icon('sound')}</span>
+      <button class="say" data-act="repeat">
+        ${art('pip','','guide-face')}<span class="speech"><span class="words">${esc(activity.instruction)}</span>${icon('sound')}</span>
+        <span class="sr">Repeat the instructions</span>
       </button>
+      <span class="sr" role="status" id="guide-update"></span>
       <button class="cream hint" data-act="hint" aria-label="Show a hint">${icon('bulb')}<span>Hint</span></button>
     </footer>
   `,'land-'+region);
@@ -126,7 +128,10 @@ actions.repeat=()=>{
 };
 function setGuide(text,read=true){
   const words=$('.words');
-  if(words) words.textContent=text;
+  if(words){
+    words.textContent=text;
+    $('#guide-update').textContent=text;
+  }
   if(read)speak(text);
 }
 function pointTo(button){
@@ -143,10 +148,10 @@ function markMistake(btn,text){
   void btn.offsetWidth;
   btn.classList.add('oops');
   later(()=>btn.classList.remove('oops'),480);
-  setGuide(text);
-  if(a.misses>=2)showHint(false);
+  if(a.misses>=2)showHint();
+  else setGuide(text);
 }
-function showHint(read=true){
+function showHint(){
   const a=activity;
   if(a.done||a.busy)return;
   a.help=true;
@@ -156,15 +161,16 @@ function showHint(read=true){
     const target=a.first||remaining[0];
     if(target){
       el=remaining.find(b=>b!==target && b.dataset.code===target.dataset.code);
-      words='These two flags match.';
+      words=`Cards ${+target.dataset.pos+1} and ${+el.dataset.pos+1} match.`;
       pointTo(el);target.classList.add('suggest');
-      if(read)setGuide(words);
+      setGuide(words);
     }
     return;
   }else if(a.kind==='tiles'){
     const next=a.order[a.placed];
     el=$$('.tile:not(:disabled)').find(b=>a.order[+b.dataset.index]===next);
-    words='Try the glowing piece.';
+    const slot=piecePositions(a.code)[a.placed];
+    words=`Put piece ${el.dataset.number} in the ${slot} space.`;
   }else if(a.kind==='paint'){
     el=$('button[data-paint="'+PARTS[a.code][2]+'"]');
     words='Try '+PARTS[a.code][2].toLowerCase()+'. '+words;
@@ -177,7 +183,7 @@ function showHint(read=true){
     if(a.kind==='name')words='It’s '+flagName(a.code)+'.';
   }
   pointTo(el);
-  if(read)setGuide(words);
+  setGuide(words);
 }
 actions.hint=()=>showHint();
 function finishRound(btn){
@@ -201,6 +207,12 @@ function finishRound(btn){
     s.clean=(s.clean||0)+1;
   }else p.book[a.code].streak=0;
   save();
+  if(a.quick||delivered){
+    const title=$('.flight-label').textContent;
+    const total=$$('.meter .dot').length;
+    const completed=a.quick?practice.answers.length:Math.floor(p.step/2);
+    $('.meter').setAttribute('aria-label',`${title}. ${completed} of ${total} completed`);
+  }
   const dot=$('.dot.current');
   if(dot){
     dot.classList.add('filled');dot.innerHTML=icon(delivered||a.quick?'yes':'star');
@@ -212,8 +224,10 @@ function finishRound(btn){
   const hint=$('.hint');
   if(hint)hint.outerHTML=`<button class="big proceed" data-act="advance">${label} ${icon('right')}</button>`;
   const next=$('.proceed');
-  if(next&&document.body.matches(':focus-within')&&document.activeElement.matches(':focus-visible'))next.focus({preventScroll:true});
-  if(!last&&!delivered&&state.auto!==false)later(()=>{if(!panel.open)advanceRound();},state.sound&&state.voice?2700:1800);
+  if(next&&document.body.matches(':focus-within')&&document.activeElement.matches(':focus-visible'))next.focus();
+  if(!last&&!delivered&&state.auto)later(()=>{
+    if(!paused())advanceRound();
+  },state.sound&&state.voice?2700:1800,true);
 }
 function advanceRound(){
   if(!activity?.done||page!=='game')return;
@@ -236,11 +250,14 @@ function triplet(a,kind){
   if(kind==='scope'){
     a.question='Which flag is this?';
     a.instruction='Use the little detail in the lens.';
-    return `<div class="spyglass"><div class="spy-window">${flag(a.code,'A close-up detail of the flag')}</div></div>${cards(a.options)}`;
+    return `<div class="spyglass"><div class="spy-window">${flag(a.code,CLUES[a.code])}</div></div>${cards(a.options)}`;
   }
   a.question='Find the flag of '+countryName(a.code);
   a.instruction=CLUES[a.code];
   return cards(a.options);
+}
+function piecePositions(code){
+  return PARTS[code][1][0]==='x'?['left','middle','right']:['top','middle','bottom'];
 }
 const boards={
   find:a=>triplet(a,'find'),
@@ -257,7 +274,7 @@ const boards={
     const colors=shuffle([answer,...shuffle(Object.keys(palette).filter(c=>c!==answer)).slice(0,2)]);
     a.instruction='Which color goes in the gray part?';
     return `<div class="sample painting"><img class="flag" src="assets/paint/${a.code}.svg" alt="${esc(flagName(a.code))} with one missing color"></div>
-      <div class="palette">${colors.map(n=>`<button class="paint-pot" style="--color:${n===answer?PARTS[a.code][3]:palette[n]}" data-act="paint" data-paint="${n}"><span class="paint-tin"></span><span class="pot-name stroked">${n}</span></button>`).join('')}</div>`;
+      <div class="palette">${colors.map(n=>`<button class="paint-pot" style="--color:${n===answer?PARTS[a.code][3]:palette[n]}" data-act="paint" data-paint="${n}"><span class="paint-tin"></span><span class="pot-name">${n}</span></button>`).join('')}</div>`;
   },
   post(a){
     a.question='Mail for '+countryName(a.code);
@@ -279,7 +296,8 @@ const boards={
     a.first=null;a.count=0;
     const deck=shuffle(a.options.concat(a.options));
     return `<div class="pairs-grid">${deck.map((c,i)=>`<button class="pair" data-act="match" data-code="${c}" data-pos="${i}" aria-label="Card ${i+1}, face down">
-      <span class="face-down">${icon('star')}</span><span class="face-up">${flag(c,'')}</span></button>`).join('')}</div>`;
+      <span class="face-down">${icon('star')}</span><span class="face-up">${flag(c,'')}</span>
+      <span class="piece-number" aria-hidden="true">${i+1}</span></button>`).join('')}</div>`;
   },
   tiles(a){
     a.question='Build the flag of '+countryName(a.code);
@@ -291,7 +309,7 @@ const boards={
     const piece=i=>`<span class="strip" style="--index:${i}">${flag(a.code,'')}</span>`;
     return `<div class="cutouts axis-${parts[0]}" style="--ratio:${ratio}">
       <div class="outline">${[0,1,2].map(i=>`<div class="cell ${i===0?'next-cell':''}">${piece(i)}</div>`).join('')}</div>
-      <div class="tray">${order.map((i,j)=>`<button class="tile" data-index="${i}" data-act="tile" aria-label="Piece ${j+1}">${piece(i)}</button>`).join('')}</div>
+      <div class="tray">${order.map((i,j)=>`<button class="tile" data-index="${i}" data-number="${j+1}" data-act="tile" aria-label="Piece ${j+1}, ${piecePositions(a.code)[j]}">${piece(i)}<span class="piece-number" aria-hidden="true">${j+1}</span></button>`).join('')}</div>
       </div>`;
   }
 };
@@ -300,10 +318,12 @@ actions.choice=btn=>{
   if(a.done||a.busy)return;
   const c=btn.dataset.code;
   if(a.kind==='sky'){
+    const keyboard=btn.matches(':focus-visible');
     if(c!==a.sequence[a.at])return markMistake(btn,'Next, find '+countryName(a.sequence[a.at])+'.');
     $$('.sequence span')[a.at].classList.add('arrived');
     btn.classList.remove('suggest');btn.classList.add('arrived');btn.disabled=true;
     a.at++;if(a.at<3){
+      if(keyboard)$('.aerostat:not(:disabled)').focus();
       tone('ok');setGuide('Now fly to '+countryName(a.sequence[a.at])+'.');return;
     }
     finishRound();return;
@@ -329,12 +349,14 @@ actions.paint=btn=>{
 actions.tile=btn=>{
   const a=activity;
   if(a.done)return;
-  if(a.order[+btn.dataset.index]!==a.order[a.placed])return markMistake(btn,'Try the piece that fits the glowing space.');
+  if(a.order[+btn.dataset.index]!==a.order[a.placed])return markMistake(btn,`Find the piece for the ${piecePositions(a.code)[a.placed]} space.`);
+  const keyboard=btn.matches(':focus-visible');
   btn.classList.remove('suggest');btn.disabled=true;
   const cell=$$('.cell')[a.placed];
   cell.classList.remove('next-cell');cell.classList.add('placed');
   a.placed++;
   if(a.placed===3)return finishRound();
+  if(keyboard)$('.tile:not(:disabled)').focus();
   $$('.cell')[a.placed].classList.add('next-cell');
   setGuide('Now the '+(a.placed===1?'middle':'last')+' piece.',false);
   tone('ok');
@@ -344,14 +366,16 @@ actions.match=btn=>{
   if(a.done||a.busy||a.first===btn||btn.disabled)return;
   $$('.suggest').forEach(el=>el.classList.remove('suggest'));
   const c=btn.dataset.code;
-  btn.classList.add('up');btn.setAttribute('aria-label',flagName(c));
+  btn.classList.add('up');btn.setAttribute('aria-label',`Card ${+btn.dataset.pos+1}, ${flagName(c)}`);
   setGuide(flagName(c));
   if(!a.first){a.first=btn;tone();return;}
   const f=a.first;a.first=null;
   if(f.dataset.code===c){
+    const keyboard=btn.matches(':focus-visible');
     a.count++;
     for(const card of [f,btn]){card.classList.add('won');card.disabled=true;}
     if(a.count===3)return finishRound();
+    if(keyboard)$('.pair:not(:disabled)').focus();
     tone('ok');setGuide(flagName(c)+'! A pair!');
   }else{
     a.busy=true;
@@ -398,13 +422,14 @@ function enableMailDrag(){
 }
 function deliverLetter(btn){
   const letter=$('.envelope');
-  const from=letter.getBoundingClientRect(),to=btn.getBoundingClientRect();
+  if(!reduced()){
+    const from=letter.getBoundingClientRect(),to=btn.getBoundingClientRect();
+    letter.style.setProperty('--drop-x',to.x+to.width/2-from.x-from.width/2+'px');
+    letter.style.setProperty('--drop-y',to.y+to.height*.37-from.y-from.height/2+'px');
+    letter.classList.add('delivered');
+    letter.onanimationend=letter.onanimationcancel=()=>letter.classList.remove('delivered');
+  }
   letter.disabled=true;
-  if(!reduced()&&letter.animate)letter.animate([
-    {transform:'none',opacity:1},
-    {transform:`translate(${to.x+to.width/2-from.x-from.width/2}px,${to.y+to.height*.37-from.y-from.height/2}px) scale(.26)`,opacity:.3}
-  ],{duration:440,easing:'ease-in',fill:'forwards'});
-  else letter.style.visibility='hidden';
 }
 function showResults(){
   const answers=practice.answers;

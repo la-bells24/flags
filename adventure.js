@@ -54,7 +54,7 @@ function story(seq='opening',i=0,replay=false){
         ${caption('nextStory',nextLabel)}
       </div>
     </div>
-    ${intro?`<div class="pages" aria-label="Page ${i+1} of 3">${pages.map((_,j)=>`<i class="${i===j?'current':''}"></i>`).join('')}</div>`:''}
+    ${intro?`<div class="pages" role="img" aria-label="Page ${i+1} of 3">${pages.map((_,j)=>`<i class="${i===j?'current':''}"></i>`).join('')}</div>`:''}
     `,picture);
   if(nextPic && !visit) new Image().src=ART+nextPic+'.webp';
   actions.readStory();
@@ -95,8 +95,8 @@ function showMap(index=pilot().chapter){
       <svg class="air-route" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">${routePaths.map((d,j)=>`<path d="${d}" class="${p.chapter>j?'flown':''}"/>`).join('')}</svg>
       ${stops.map(([x,y],i)=>{
         const locked=i>p.chapter,current=i===p.chapter;
-        const label=locked?'Unlock after '+REGIONS[i-1].name:`${progress(i)} of 6 letters`;
-        return `<button class="stop ${current?'here':locked?'locked':'cleared'}" data-act="stop" data-i="${i}" style="--x:${x}%;--y:${y}%" aria-label="${REGIONS[i].name}. ${label}">
+        const label=locked?'Unlock after '+REGIONS[i-1].name:`${progress(i)} / 6 letters`;
+        return `<button class="stop ${current?'here':locked?'locked':'cleared'}" data-act="stop" data-i="${i}" style="--x:${x}%;--y:${y}%" aria-label="${REGIONS[i].name} ${label}">
           <span class="pin">${current?art('pip'):locked?icon('lock'):icon('yes')}</span>
           <span class="stop-name">${REGIONS[i].name}</span>
           ${current?`<span class="stop-count">${progress(i)} / 6</span>`:''}
@@ -113,7 +113,7 @@ function showMap(index=pilot().chapter){
     <footer class="map-dock">
       <div class="row"><button class="map-tool" data-act="passport" aria-label="Passport">${art('passport')}</button><button class="map-tool" data-act="games" aria-label="Mini Games">${art('games')}</button></div>
       <button data-act="takeoff" class="big">${icon('play')}${title}</button>
-      <button class="cream clue-chip" data-act="clues" aria-label="Mystery picture, ${p.chapter} of 6 pieces">${art('letter')} ${p.chapter} / 6</button>
+      <button class="cream clue-chip" data-act="clues" aria-label="${p.chapter} / 6 mystery picture pieces">${art('letter')} ${p.chapter} / 6</button>
     </footer>
   `,'atlas');
 }
@@ -131,7 +131,7 @@ actions.stop=el=>{
   const locked=i>pilot().chapter;
   openPanel(REGIONS[i].name,`
     <div class="stop-menu">
-      <div class="six-flags">${storyFlags(i).map(c=>`<button data-act="flag" data-code="${c}">${flag(c)}<span>${flagName(c)}</span></button>`).join('')}</div>
+      <div class="six-flags">${storyFlags(i).map(c=>`<button data-act="flag" data-code="${c}">${flag(c,'')}<span>${flagName(c)}</span></button>`).join('')}</div>
       <p>${locked?'Deliver the letters in '+REGIONS[i-1].name+' to unlock this flight. You can practice now.':'Six letters delivered! Come back for a game or read the story again.'}</p>
       <div class="row wrap">
         ${locked?'':`<button class="cream" data-act="readVisit">${icon('replay')} Read again</button>`}
@@ -209,6 +209,7 @@ actions.letter=()=>{
       <button class="big" data-act="dismiss">Done ${icon('yes')}</button>
     </div>`,'mail-panel');
   $('.sheet',panel).append($('.letter-tools',panel));
+  $('.panel-body',panel).tabIndex=0;
   actions.readLetter();
 };
 // Device voices may run online. Keep the player's nickname out of speech requests.
@@ -219,13 +220,16 @@ actions.printLetter=async()=>{
   if(panel.open&&panel.classList.contains('mail-panel'))window.print();
 };
 function celebrate(){
-  if(reduced()||!Element.prototype.animate)return;
+  if(reduced()||paused())return;
   const paper=$('#confetti');
   for(let i=0;i<50;i++){
     const bit=document.createElement('i');
     bit.style.cssText=`position:absolute;width:${6+Math.random()*8}px;height:${8+Math.random()*11}px;border-radius:${i%3===0?'50%':'2px'};background:${['#ffc812','#fe6943','#97ef4f','#89f9ff','#fff','#ff70cc'][i%6]};top:-4vh;left:${Math.random()*100}%`;
+    bit.style.setProperty('--drift',Math.random()*20-10+'vw');
+    bit.style.setProperty('--spin',400+Math.random()*580+'deg');
+    bit.style.animationDuration=1450+Math.random()*1200+'ms';
+    bit.style.animationDelay=Math.random()*490+'ms';
+    bit.onanimationend=()=>bit.remove();
     paper.appendChild(bit);
-    bit.animate([{transform:'translate(0,0)'},{transform:`translate(${Math.random()*20-10}vw,112vh) rotate(${400+Math.random()*580}deg)`}],
-      {duration:1450+Math.random()*1200,delay:Math.random()*490,easing:'ease-in'}).onfinish=()=>bit.remove();
   }
 }
