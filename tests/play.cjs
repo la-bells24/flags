@@ -29,7 +29,9 @@ async function testProfiles(){
   await tap('form button[type=submit]');
   await page.reload();assert.equal(await read('pilot().name'),'Milo');
   await act('sound');assert.equal(await read('state.sound'),false);
-  await act('settings');await tap('input[data-option=auto]');await act('dismiss');
+  await act('settings');
+  assert.equal(await page.isChecked('input[data-option=auto]'),false);
+  await act('dismiss');
 }
 async function answer(a){
   const code=a.code;

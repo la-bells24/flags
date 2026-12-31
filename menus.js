@@ -21,6 +21,7 @@ function openPanel(title,content,style=''){
     <div class="panel-body">${content}</div>
   </div>`;
   if(!panel.open)panel.showModal();
+  syncMotion();
   panel.scrollTop=0;
   $('#panel-title').focus({preventScroll:true});
 }
@@ -216,32 +217,37 @@ actions.newPilot=()=>editPilot(true);
 actions.editPilot=()=>editPilot(false);
 function setting(key,text,info){
   return `<label class="switch">
-    <span>${text}<small>${info}</small></span>
-    <input role="switch" type="checkbox" data-option="${key}" aria-label="${text}" ${state[key]===false?'':'checked'}>
+    <span>${text}<small id="info-${key}">${info}</small></span>
+    <input role="switch" type="checkbox" data-option="${key}" aria-label="${text}" aria-describedby="info-${key}" ${state[key]?'checked':''}>
   </label>`;
 }
 function settings(){
-  openPanel('Settings',`
+  const inGame=page==='game';
+  openPanel(inGame?'Game paused':'Settings',`
     <div class="switches">
       ${setting('sound','Game sound','Play sound effects and allow speech.')}
       ${setting('voice','Read aloud','Use this device’s English voice, if available.')}
-      ${setting('motion','Movement','Your device’s reduced motion setting comes first.')}
+      ${setting('motion','Movement','Pip and the flags move when you play. Your device’s reduced motion setting comes first.')}
       ${setting('auto','Auto-advance','Move to the next puzzle after a correct answer.')}
     </div>
-    <div class="row wrap">
-      <button class="cream" data-act="pilots">Players</button>
-      <button class="cream" data-act="grown">${icon('lock')} Grown-ups</button>
-      <button class="cream" data-act="credits">${icon('info')} About</button>
-    </div>
+    ${inGame?caption('dismiss','Resume','play'):`
+      <div class="row wrap">
+        <button class="cream" data-act="pilots">Players</button>
+        <button class="cream" data-act="grown">${icon('lock')} Grown-ups</button>
+        <button class="cream" data-act="credits">${icon('info')} About</button>
+      </div>`}
     ${!saving?'<p class="warning">Progress can’t be saved in this browser.</p>':''}`,'settings-panel');
   $$('[data-option]',panel).forEach(input=>input.onchange=()=>{
     const key=input.dataset.option;
     state[key]=input.checked;
-    if(key==='motion')document.body.classList.toggle('reduced',!state.motion);
+    if(key==='motion'){
+      if(state.motion)document.body.classList.add('started');
+      syncMotion();
+    }
     if(key==='sound'||key==='voice'){
       stopSpeech();
       if(state.sound)tone('ok');
-      $$('.round[data-act="sound"]').forEach(btn=>btn.outerHTML=soundButton());
+      refreshSound();
     }
     save();
   });
@@ -316,7 +322,8 @@ document.addEventListener('keydown',e=>{
     leave[page]?.();
   }
   if(page==='game'&&/^[1-6]$/.test(e.key)){
-    $$('.arena button:not(.envelope)')[+e.key-1]?.click();
+    const choice=$$('.arena button:not(.envelope)')[+e.key-1];
+    if(choice&&!choice.disabled){choice.focus();choice.click();}
   }
   if(e.key==='ArrowRight'&&page==='story')actions.nextStory();
   else if(e.key==='ArrowLeft'&&page==='story'&&storyState.seq!=='visits'&&storyState.i>0)actions.prevStory();
